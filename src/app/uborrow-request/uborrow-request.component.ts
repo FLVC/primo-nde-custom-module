@@ -43,6 +43,7 @@ export class UborrowRequestComponent implements OnInit, OnDestroy {
   private pickupCtrlSet = false;
   private specificSub = new Subscription();
   private componentSubs = new Subscription();
+  private overlayObserver?: MutationObserver;
 
   constructor(
     @Inject('MODULE_PARAMETERS') public moduleParameters: any,
@@ -67,6 +68,9 @@ export class UborrowRequestComponent implements OnInit, OnDestroy {
       .pipe(take(1))
       .subscribe(code => {
         this.institutionCode = code ?? '';
+        if (this.institutionCode === 'MDC') {
+          this.initializeOverlayObserver();
+        }
       });
 
     this.viewId$
@@ -137,6 +141,10 @@ export class UborrowRequestComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.componentSubs.unsubscribe();
     this.specificSub.unsubscribe();
+    if (this.overlayObserver) {
+      this.overlayObserver.disconnect();
+      this.overlayObserver = undefined;
+    }
   }
 
   initializeControls() {
@@ -206,6 +214,7 @@ export class UborrowRequestComponent implements OnInit, OnDestroy {
         this.checkSpecific();
       }
       this.checkPickupState();
+      this.filterRapidIllOption();
     });
   }
 
@@ -366,6 +375,45 @@ export class UborrowRequestComponent implements OnInit, OnDestroy {
       }
       if (chapter && pages) {
         sub.unsubscribe();
+      }
+    });
+  }
+
+  initializeOverlayObserver(): void {
+    if (this.overlayObserver) return;
+
+    this.overlayObserver = new MutationObserver(() => {
+      this.filterRapidIllOption();
+    });
+
+    this.overlayObserver.observe(document.body, {
+      childList: true,
+      subtree: true
+    });
+  }
+
+  filterRapidIllOption(): void {
+    if (this.institutionCode !== 'MDC') {
+      return;
+    }
+
+    const panel = document.querySelector('[id*="pickupLocation"][role="listbox"]') as HTMLElement | null;
+    if (!panel) {
+      return;
+    }
+
+    const isDigital = this.isDigitalOrChapterRequest();
+    const options = panel.querySelectorAll<HTMLElement>('mat-option, .mat-mdc-option');
+    if (!options.length) {
+      return;
+    }
+
+    options.forEach(option => {
+      const primaryText = option.querySelector('.mdc-list-item__primary-text');
+      const text = (primaryText?.textContent || option.textContent || '').trim();
+      if (text.includes('RapidILL')) {
+        option.style.display = isDigital ? '' : 'none';
+        option.classList.toggle('hide-rapidill-option', !isDigital);
       }
     });
   }
